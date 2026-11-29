@@ -273,6 +273,25 @@ static void testChipGain() {
     checkRun<ymfm::ym2151>("OPM", "chip gain only", ChipType::OPM, opm, chipOnly(),
         pick(0, 1), {0, 1}, true);
 
+    // OPZ: ymfm の書き方でキーオンする (08h で CH を選び、20h の bit6)。ymfm の OPZ の L は
+    // 30h の bit0、R は 20h の bit7 か 30h の bit0 なので、ch0 を R だけ、ch1 を L と R にして、
+    // data[0] と data[1] を別の音にする。08h の書き込みは E0h〜FFh をプリセット (0) に戻すので、
+    // オペレータは 08h の後に書く
+    const std::vector<W> opz = {
+        {0, 0x08, 0x00},
+        {0, 0x40, 0x01}, {0, 0x60, 0x00}, {0, 0x80, 0x1F}, {0, 0xA0, 0x00}, {0, 0xC0, 0x00}, {0, 0xE0, 0x0F},
+        {0, 0x68, 0x7F}, {0, 0x70, 0x7F}, {0, 0x78, 0x7F},
+        {0, 0x28, 0x4A}, {0, 0x30, 0x00}, {0, 0x20, 0xC7},
+        {0, 0x08, 0x01},
+        {0, 0x41, 0x02}, {0, 0x61, 0x00}, {0, 0x81, 0x1F}, {0, 0xA1, 0x00}, {0, 0xC1, 0x00}, {0, 0xE1, 0x0F},
+        {0, 0x69, 0x7F}, {0, 0x71, 0x7F}, {0, 0x79, 0x7F},
+        {0, 0x29, 0x4A}, {0, 0x31, 0x01}, {0, 0x21, 0x47},
+    };
+    checkRun<ymfm::ym2414>("OPZ", "chip gain only", ChipType::OPZ, opz, chipOnly(),
+        pick(0, 1), {0, 1}, true);
+    checkRun<ymfm::ym2414>("OPZ", "chip gain only vs data[0] on both", ChipType::OPZ, opz, chipOnly(),
+        pick(0, 0), {0, 1}, false);
+
     // OPL: 出力は1本 (data[0])
     const std::vector<W> opl = {
         {0, 0x20, 0x21}, {0, 0x40, 0x3F}, {0, 0x60, 0xFF}, {0, 0x80, 0x0F},

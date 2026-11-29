@@ -788,9 +788,9 @@ private:
     //              DO2 を 0/1 番に置き、out_l/out_r にそのまま混ぜられるようにする
     //   OPL3     : b[0..3]=A/B/C/D
     //   OPLL 系  : b[0]=メロディ, b[1]=リズム
-    //   OPM/OPN2 : b[0]=L, b[1]=R
+    //   OPM/OPN2/OPZ : b[0]=L, b[1]=R
     //   その他   : b[0]=b[1]=data[0]。OPL/OPL2/Y8950 は OUTPUTS=1 (リズムと
-    //              ADPCM も data[0] に入る)。OPZ も data[0] だけを使う
+    //              ADPCM も data[0] に入る)
     //
     //   (OPN/OPNA/OPNB/OPNBB はここを通らない。generateFmNative /
     //    generateSsgNative を参照)
@@ -799,7 +799,8 @@ private:
         constexpr float kScale = 1.0f / 32768.0f;
         constexpr uint32_t kOutputs =
             sizeof(out_data.data) / sizeof(out_data.data[0]);
-        constexpr bool kStereo = TType == ChipType::OPM || TType == ChipType::OPN2;
+        constexpr bool kStereo = TType == ChipType::OPM || TType == ChipType::OPN2 ||
+                                 TType == ChipType::OPZ;
         // 上流の出力の並びが変わったら、部位の割り当てを見直すまで通さない
         static_assert(!kOpl4 || kOutputs == 6, "ymf278b output layout changed");
         static_assert(!kOpl3 || kOutputs == 4, "ymf262 output layout changed");
