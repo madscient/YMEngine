@@ -161,7 +161,10 @@ issue の数値は、YMEngine を通さずに ymfm のチップを直接動か�
   `debug_eg_attenuation()` と `debug_eg_state()` を1サンプルごとに読む（チャンネル 0
   はオペレータ 0 がモジュレータ、1 がキャリア）。`generate()` は1サンプルずつ呼ぶ
 - OPZ：#20 と #80 の数値は実チップの試験と、ymfm・YM2414-LLE の描画で測った。道具と
-  手順は、兄弟の非公開のリポジトリにある（FMEngineTest へ移す予定）。ymfm の側だけを
+  手順は FMEngineTest の `dev/hwtest/`（手順は `README.md`、ymfm と YM2414-LLE の描画は
+  `opzref/`、未決事項と 2026-11-30 からの記録は `plan.md`）。2026-11-29 の測定の記録は、
+  兄弟の非公開のリポジトリに残っている。`opzref/` の ymfm の描画は、隣に置いた YMEngine の
+  `extern/ymfm` を組み込むので、`extern/ymfm` を更新すると描画も変わる。ymfm の側だけを
   確かめるなら、`ymfm::ym2414` に書き込んで `generate()` の `data[0]`・`data[1]` を見る：
   08h = 78h | ch だけでキーオンするか、0Ah = 04h・15h = 01h・30h の bit0 = 0・20h の
   bit7 = 0 で片側に出るか、AR = 12・RR = 4 でリリースの途中に打ち直したときに減衰量が
