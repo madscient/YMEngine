@@ -21,7 +21,7 @@ AI 向けの記録。上流の ymfm（https://github.com/aaronsgiles/ymfm）に�
 固定しているコミットと同じ。`gh search issues --author` で見た限り、YMEngine の
 持ち主の名義で ymfm に挙がっている issue・PR はこの 3 件だけ。
 
-2026-11-29：OPZ の件で、既存の #20 に返事を出し、#80 を挙げた（下の「OPZ」）。
+2026-11-29：OPZ の件で、既存の #20 に返事を出し、#80 と #81 を挙げた（下の「OPZ」）。
 挙げる前に OPZ・YM2414・TX81Z で上流の issue と PR を探し、#20・#54・PR #21 を見つけた。
 
 ## YMEngine から挙げた issue
@@ -110,6 +110,13 @@ https://github.com/aaronsgiles/ymfm/issues/78
   して出力 0 と 1 を別の音にする前提（ymfm の今の割り当て）なので、対照の不一致が出なく
   なって落ちうる。新しい割り当てで出力 0 と 1 が別の音になる書き込みに直す
 - どれが入っても、`part_gain_test` を走らせる
+
+- #81 https://github.com/aaronsgiles/ymfm/issues/81 （2026-11-29）
+  ymfm は FINE を倍率（`MUL << 4`、0 なら 0x08）と固定周波数（`FXF << 4`、0 なら 8）に `|=` で足すので、
+  MUL = 0 や FXF = 0 で FINE が 8 以上だと bit3 が重なって足りなくなる。実チップ（3 回）と YM2414-LLE は
+  どちらも FINE/16 を足す（MUL = 0・FINE = 8 で実チップ 439.95Hz、ymfm 219.97Hz）。ほかの 19 通りは 3 者が
+  0.1% 以内で同じ（実測と描画）
+  入ったら：YMEngine の変更は要らない（OPZ の周波数を見ている試験は無い）
 
 ## 関連する上流の issue と PR
 
