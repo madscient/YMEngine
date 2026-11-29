@@ -17,8 +17,8 @@ YMEngine からは鳴らなかった。
 
 - OPZ の出力が左右で別になる。左右の割り当ては ymfm のとおり（L は 30h の bit0、R は
   20h の bit7 か 30h の bit0）。この割り当ては実チップと違う（実チップの測定と、
-  nukeykt/YM2414-LLE の読解）。上流へ報告する（利用者の決定、2026-11-29。出したら
-  `doc/UPSTREAM.md` に節を足す）。YMEngine の側では ymfm の出力をそのまま出す
+  nukeykt/YM2414-LLE の読解）。上流の #80 と、#20 への返事で報告した（`doc/UPSTREAM.md`）。
+  YMEngine の側では ymfm の出力をそのまま出す
 
 ### 確認
 
