@@ -8,7 +8,7 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 # -------------------------------------------------------
 #  ymfm サブモジュールのパス
-#  git submodule add https://github.com/aaronsgiles/ymfm extern/ymfm
+#  git submodule add https://github.com/madscient/ymfm-fix extern/ymfm
 # -------------------------------------------------------
 set(YMFM_DIR "${CMAKE_SOURCE_DIR}/extern/ymfm/src" CACHE PATH "ymfm src dir")
 

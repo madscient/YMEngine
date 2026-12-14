@@ -8,7 +8,8 @@
 //   has_write_address_hi をクラスメンバーテンプレートとして定義すると
 //   MSVC C3856/C3858 が発生する。namespace detail に移動することで回避する。
 //
-// 依存: ymfm (https://github.com/aaronsgiles/ymfm)
+// 依存: ymfm-fix (https://github.com/madscient/ymfm-fix)。ymfm に実チップとの
+//       違いの修正を足したフォーク
 //       C++17以上
 
 #include "ymfm_opl.h"
@@ -254,7 +255,7 @@ struct PartGains {
 //
 //  ymfm の generate() は FM と SSG を1本の列にまとめるため、同じ値を繰り返して
 //  速い方のレートに揃える (ymfm_opn.h の "A note about prescaling and sample
-//  rates")。ここでは上流の generate() を呼ばず、protected の clock 関数を直接
+//  rates")。ここでは ymfm の generate() を呼ばず、protected の clock 関数を直接
 //  呼んで、それぞれ本来のレートで1サンプルずつ取り出す。
 //
 //  clockFm(l, r)   : FM (+ADPCM/リズム) を1サンプル進める
@@ -262,8 +263,8 @@ struct PartGains {
 //  fmDivider()     : FM のレート = 入力クロック / fmDivider()
 //  ssgDivider()    : SSG のレート = 入力クロック / ssgDivider()
 //
-//  SSG の和の係数は上流の ssg_resampler に合わせる (OPN はそのまま、
-//  OPNA/OPNB は 2/3)。上流の generate() と同じ値になることは
+//  SSG の和の係数は ymfm の ssg_resampler に合わせる (OPN はそのまま、
+//  OPNA/OPNB は 2/3)。ymfm の generate() と同じ値になることは
 //  _test/opn_split_test.cpp で確かめる。
 // =========================================================
 namespace detail {
@@ -304,8 +305,6 @@ public:
     // prescale 6/3/2 → FM /144,/72,/48、SSG /32,/16,/8
     uint32_t fmDivider()  const { return m_fm.clock_prescale() * 24; }
     uint32_t ssgDivider() const { return (m_fm.clock_prescale() * 2 / 3) * 8; }
-    // Y8950Mem と同じく、ROM/RAM 選択ビットを MemoryYmfmInterface に見せる
-    ymfm::adpcm_b_registers& adpcmBRegs() { return m_adpcm_b.regs(); }
 };
 
 // ym2610b は ym2610 の派生なので、同じ実装を基底だけ変えて使う
@@ -327,14 +326,6 @@ public:
     // YM2610 は prescale を持たない
     uint32_t fmDivider()  const { return 144; }
     uint32_t ssgDivider() const { return 32; }
-};
-
-// ADPCM-B の ROM/RAM 選択ビットを MemoryYmfmInterface に見せるためだけの派生。
-// 上流の m_adpcm_b は protected
-class Y8950Mem : public ymfm::y8950 {
-public:
-    using ymfm::y8950::y8950;
-    ymfm::adpcm_b_registers& adpcmBRegs() { return m_adpcm_b.regs(); }
 };
 
 } // namespace detail
@@ -480,8 +471,15 @@ public:
     }
 
     // ACCESS_ADPCM_B をチップの ROM/RAM 選択ビットで振り分ける (OPNA と Y8950)。
-    // 結び付けなければ、すべて ADPCM_B に行く
-    void bindAdpcmBRegs(ymfm::adpcm_b_registers* regs) { m_adpcm_b_regs = regs; }
+    // 結び付けなければ、すべて ADPCM_B に行く。adpcm_b_rom_ram() の名前と形は、
+    // 上流の ymfm に取り込まれるときに変わりうるので、呼ぶのはここだけにする
+    template<typename Chip>
+    void bindAdpcmBRomRam(const Chip& chip) {
+        m_rom_ram_chip = &chip;
+        m_rom_selected = [](const void* p) {
+            return static_cast<const Chip*>(p)->adpcm_b_rom_ram() != 0;
+        };
+    }
 
     // ACCESS_ADPCM_A を振り向けるメモリ (OPNA は RHYTHM)。指定しなければ ADPCM_A に行く
     void setAdpcmAMemory(ChipMemoryType type) { m_adpcm_a_type = type; }
@@ -556,7 +554,7 @@ private:
         switch (type) {
             case ymfm::ACCESS_ADPCM_A: t = m_adpcm_a_type; break;
             case ymfm::ACCESS_ADPCM_B:
-                t = (m_adpcm_b_regs && m_adpcm_b_regs->rom_ram())
+                t = (m_rom_selected && m_rom_selected(m_rom_ram_chip))
                         ? ChipMemoryType::ADPCM_B_ROMMODE : ChipMemoryType::ADPCM_B;
                 break;
             case ymfm::ACCESS_PCM:     t = ChipMemoryType::PCM; break;
@@ -568,8 +566,9 @@ private:
     }
 
     std::array<std::vector<Block>, kChipMemoryTypeCount> m_spaces;
-    ymfm::adpcm_b_registers* m_adpcm_b_regs = nullptr;
-    ChipMemoryType           m_adpcm_a_type = ChipMemoryType::ADPCM_A;
+    const void*    m_rom_ram_chip = nullptr;
+    bool         (*m_rom_selected)(const void*) = nullptr;
+    ChipMemoryType m_adpcm_a_type = ChipMemoryType::ADPCM_A;
 };
 
 // BasicYmfmInterface: メモリアクセス不要なチップ用の軽量版 (従来通り)
@@ -739,7 +738,7 @@ public:
 
 private:
     void bindMemory() {
-        if constexpr (kAdpcmBRomMode) m_iface.bindAdpcmBRegs(&m_chip.adpcmBRegs());
+        if constexpr (kAdpcmBRomMode) m_iface.bindAdpcmBRomRam(m_chip);
         if constexpr (kRhythmRom) m_iface.setAdpcmAMemory(ChipMemoryType::RHYTHM);
     }
 
@@ -801,7 +800,7 @@ private:
             sizeof(out_data.data) / sizeof(out_data.data[0]);
         constexpr bool kStereo = TType == ChipType::OPM || TType == ChipType::OPN2 ||
                                  TType == ChipType::OPZ;
-        // 上流の出力の並びが変わったら、部位の割り当てを見直すまで通さない
+        // ymfm の出力の並びが変わったら、部位の割り当てを見直すまで通さない
         static_assert(!kOpl4 || kOutputs == 6, "ymf278b output layout changed");
         static_assert(!kOpl3 || kOutputs == 4, "ymf262 output layout changed");
         static_assert(!kOpll || kOutputs == 2, "opll output layout changed");
@@ -996,7 +995,7 @@ private:
 //  name() 特殊化
 //  各チップに対応する正しい ymfm 型を使うこと
 // =========================================================
-template<> inline const char* FmChipImpl<detail::Y8950Mem, ChipType::Y8950>::name() const { return "Y8950";          }
+template<> inline const char* FmChipImpl<ymfm::y8950,   ChipType::Y8950 >::name() const { return "Y8950";          }
 template<> inline const char* FmChipImpl<ymfm::ym3526,  ChipType::OPL   >::name() const { return "OPL (YM3526)";   }
 template<> inline const char* FmChipImpl<ymfm::ym3812,  ChipType::OPL2  >::name() const { return "OPL2 (YM3812)";  }
 template<> inline const char* FmChipImpl<ymfm::ymf262,  ChipType::OPL3  >::name() const { return "OPL3 (YMF262)";  }
@@ -1022,8 +1021,7 @@ template<> inline const char* FmChipImpl<ymfm::ds1001,  ChipType::VRC7  >::name(
 //  パターン A: (interface&) のみ
 //    y8950, ym3526, ym3812, ymf262, ymf278b,
 //    ym2203, ym2608, ym2610b, ym2612, ym2414
-//    (OPN 系は detail::*Split、y8950 は detail::Y8950Mem 経由。
-//     コンストラクタは基底のものを継承する)
+//    (OPN 系は detail::*Split 経由。コンストラクタは基底のものを継承する)
 //
 //  パターン B: (interface&, const uint8_t* instrument_data = nullptr)
 //    ym2413, ym2423, ymf281, ds1001
@@ -1041,7 +1039,7 @@ template<> inline const char* FmChipImpl<ymfm::ds1001,  ChipType::VRC7  >::name(
 #define FMCHIP_SPEC_B(Cls, TType) template<> inline FmChipImpl<Cls, ChipType::TType>::FmChipImpl(uint32_t clock)     : m_chip(m_iface, static_cast<uint8_t const*>(nullptr))     , m_clock(clock) { m_chip.reset(); bindMemory(); updateRates(); }
 
 // パターン A
-FMCHIP_SPEC_A(detail::Y8950Mem, Y8950)
+FMCHIP_SPEC_A(ymfm::y8950,   Y8950)
 FMCHIP_SPEC_A(ymfm::ym3526,  OPL)
 FMCHIP_SPEC_A(ymfm::ym3812,  OPL2)
 FMCHIP_SPEC_A(ymfm::ymf262,  OPL3)
@@ -1086,7 +1084,7 @@ inline FmChipImpl<detail::Ym2610Split<ymfm::ym2610>, ChipType::OPNB>::FmChipImpl
 inline std::unique_ptr<FmChip> createChip(ChipType type, uint32_t clock) {
     if (clock == 0) return nullptr;
     switch (type) {
-        case ChipType::Y8950:  return std::make_unique<FmChipImpl<detail::Y8950Mem, ChipType::Y8950>>(clock);
+        case ChipType::Y8950:  return std::make_unique<FmChipImpl<ymfm::y8950,   ChipType::Y8950 >>(clock);
         case ChipType::OPL:    return std::make_unique<FmChipImpl<ymfm::ym3526,  ChipType::OPL   >>(clock);
         case ChipType::OPL2:   return std::make_unique<FmChipImpl<ymfm::ym3812,  ChipType::OPL2  >>(clock);
         case ChipType::OPL3:   return std::make_unique<FmChipImpl<ymfm::ymf262,  ChipType::OPL3  >>(clock);

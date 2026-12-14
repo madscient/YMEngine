@@ -3,6 +3,8 @@
 DLL を介さず C++ から直接使う場合の API リファレンスです。  
 DLL 経由で使う場合は [README.md](README.md) を参照してください。
 
+コアには、ymfm のフォーク [ymfm-fix](https://github.com/madscient/ymfm-fix) を使います (`extern/ymfm`)。この文書で ymfm と書いているのは、組み込んだ ymfm-fix のことです。`adpcm_b_rom_ram()` など ymfm-fix にしかない関数を使うので、aaronsgiles/ymfm ではビルドできません。
+
 このエンジンは ymfm がカバーするチップのみをスコープとします。SSG/PSG や PCM 音源など ymfm 以外のチップを組み合わせる場合は、アプリケーション側の責任で別途統合してください。
 
 エンジン自体はオーディオ出力機能を持ちません。`FmEngine::generate()` (または DLL 経由なら `FmEngine_Generate()`) は波形データを返すだけで、実際の再生デバイスへの出力はアプリケーション側で行ってください。
@@ -125,7 +127,7 @@ ymfm の全チップは `(ymfm_interface&, uint32_t clock)` を取らないた�
 
 | コンストラクタパターン | 対象チップ |
 |---|---|
-| `(interface&)` のみ | Y8950, OPL, OPL2, OPL3, OPL4, OPN, OPNA, OPNBB, OPN2, OPZ (OPN 系と Y8950 は継承したクラス経由) |
+| `(interface&)` のみ | Y8950, OPL, OPL2, OPL3, OPL4, OPN, OPNA, OPNBB, OPN2, OPZ (OPN 系は継承したクラス経由) |
 | `(interface&, const uint8_t*)` | OPLL, OPLLX, OPLLP, VRC7 |
 | `(interface&, opm_variant)` | OPM ※`protected` のため public コンストラクタを使用 |
 | `(interface&, uint8_t channel_mask)` | OPNB |
@@ -201,10 +203,10 @@ bool found = engine.findMemory(opnbId, "ADPCM_B", type);
 
 - 種別ごとにブロックの一覧を持ち、ymfm のアクセスのたびに番地を含むブロックを探します。割り当ての無い番地は 0 を読み、書き込みは捨てます。`ACCESS_IO` (SSG の I/O ポートなど) はどのメモリにも当てません
 - ROM のブロックは書き込み先を持たないので、チップの書き込みは捨てます
-- OPNA と Y8950 は、構築時に `bindAdpcmBRegs()` で ADPCM-B のレジスタを結び付けます。`ACCESS_ADPCM_B` のたびに ROM/RAM 選択ビット (`rom_ram()`) を見て、`ADPCM_B_ROMMODE` と `ADPCM_B` のどちらかを選びます。ymfm はこのビットでアドレスの刻みを変えるだけで、メモリは1つの空間として扱うためです。上流の `m_adpcm_b` は protected なので、`detail::Ym2608Split` と `detail::Y8950Mem` が `adpcmBRegs()` で見せています
+- OPNA と Y8950 は、構築時に `bindAdpcmBRomRam()` でチップを結び付けます。`ACCESS_ADPCM_B` のたびにチップの `adpcm_b_rom_ram()` (ROM/RAM 選択ビット) を見て、`ADPCM_B_ROMMODE` と `ADPCM_B` のどちらかを選びます。ymfm はこのビットでアドレスの刻みを変えるだけで、メモリは1つの空間として扱うためです
 - OPNA は、構築時に `setAdpcmAMemory()` で `ACCESS_ADPCM_A` を `RHYTHM` に振り向けます。ymfm は OPNA のリズムを OPNB の ADPCM-A と同じアクセス種別で読むためです
 
 ## ライセンス
 
-- **ymfm**: BSD 3-Clause (Aaron Giles)
+- **ymfm** (ymfm-fix を含む): BSD 3-Clause (Aaron Giles)
 - **このエンジンコード**: MIT

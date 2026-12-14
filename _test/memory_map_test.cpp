@@ -190,10 +190,11 @@ static void testAccept() {
 //  route
 // =========================================================
 static void testRoute() {
-    ymfm::adpcm_b_registers regs;
-    regs.reset();
     MemoryYmfmInterface m;
-    m.bindAdpcmBRegs(&regs);
+    ymfm::ym2608 opna(m);
+    opna.reset();
+    m.bindAdpcmBRomRam(opna);
+    auto setControl2 = [&](uint8_t v) { opna.write(2, 0x01); opna.write(3, v); };
 
     std::vector<uint8_t> ram(0x100), rom(0x100), low(0x10, 0x5A), a(0x10), pcm(0x10, 0);
     for (size_t i = 0; i < ram.size(); ++i) { ram[i] = uint8_t(i); rom[i] = uint8_t(0x80 | i); }
@@ -207,18 +208,18 @@ static void testRoute() {
     auto rd = [&](ymfm::access_class t, uint32_t addr) { return m.ymfm_external_read(t, addr); };
     const auto B = ymfm::ACCESS_ADPCM_B;
 
-    regs.write(0x01, 0x00);  // RAM (x1)
+    setControl2(0x00);  // RAM (x1)
     check(rd(B, 0x0FF) == 0 && rd(B, 0x100) == 0x00 && rd(B, 0x1FF) == 0xFF && rd(B, 0x200) == 0,
           "RAM mode reads ADPCM_B; unmapped addresses around the block read 0");
     check(rd(B, 0x105) == 0x05 && rd(B, 0x00F) == 0x5A, "  base + i reads data[i] in each block");
-    regs.write(0x01, 0x02);  // RAM (x8)
+    setControl2(0x02);  // RAM (x8)
     check(rd(B, 0x105) == 0x05, "x8 RAM mode also reads ADPCM_B");
-    regs.write(0x01, 0x01);  // ROM
+    setControl2(0x01);  // ROM
     check(rd(B, 0x105) == 0x85 && rd(B, 0x00F) == 0, "ROM mode reads ADPCM_B_ROMMODE");
 
     m.ymfm_external_write(B, 0x110, 0xEE);  // ROM モード中の書き込みは ROM のブロックに当たる
     check(rom[0x10] == 0x90 && ram[0x10] == 0x10, "write to a ROM block is dropped");
-    regs.write(0x01, 0x00);
+    setControl2(0x00);
     m.ymfm_external_write(B, 0x110, 0xEE);
     check(ram[0x10] == 0xEE && rom[0x10] == 0x90, "write to a RAM block lands in place");
     m.ymfm_external_write(B, 0x300, 0xEE);  // 割り当ての無い番地
@@ -235,7 +236,7 @@ static void testRoute() {
     MemoryYmfmInterface unbound;
     unbound.map(ChipMemoryType::ADPCM_B,         0, ram.data(), 0x100, ROM);
     unbound.map(ChipMemoryType::ADPCM_B_ROMMODE, 0, rom.data(), 0x100, ROM);
-    check(unbound.ymfm_external_read(B, 5) == 0x05, "without bound registers ADPCM-B reads ADPCM_B");
+    check(unbound.ymfm_external_read(B, 5) == 0x05, "without a bound chip ADPCM-B reads ADPCM_B");
 
     // m には RHYTHM を割り当てていないので、振り向けると 0 を読む
     unbound.map(ChipMemoryType::RHYTHM,  0, rom.data(), 0x100, ROM);

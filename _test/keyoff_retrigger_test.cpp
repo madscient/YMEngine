@@ -99,6 +99,15 @@ static const Write3 kOpmOthers[] = {
     { 0x08, 0x0C, 0x04 }, { 0x08, 0x0D, 0x05 },
 };
 
+// ---- OPZ --------------------------------------------------------------
+// OPM と同じく M1 だけを鳴らす。出力は 20h の bit7 = 0 で L に出す。
+static void setupOpz(FmEngine& eng, uint32_t id) {
+    eng.write(id, 0x20, 0x07); eng.write(id, 0x28, 0x4A); eng.write(id, 0x30, 0x00);
+    eng.write(id, 0x40, 0x07); eng.write(id, 0x60, 0x00); eng.write(id, 0x80, 0x1F);
+    eng.write(id, 0xA0, 0x00); eng.write(id, 0xC0, 0x00); eng.write(id, 0xE0, 0x0F);
+    eng.write(id, 0x68, 0x7F); eng.write(id, 0x70, 0x7F); eng.write(id, 0x78, 0x7F);
+}
+
 // ---- OPLL -------------------------------------------------------------
 static void setupOpll(FmEngine& eng, uint32_t id) {
     eng.write(id, 0x00, 0x21); eng.write(id, 0x01, 0x21);
@@ -221,6 +230,7 @@ int main() {
         { "OPL3 BD", "OPL3", 0, setupOpl3Rhythm, kOpl3RhythmTarget, kOpl3Others,    5, Judge::Hit },
         { "OPNA",    "OPNA", 0, setupOpna,       kOpnaTarget,       kOpnaOthers,    5, Judge::Dip },
         { "OPM",     "OPM",  0, setupOpm,        kOpmTarget,        kOpmOthers,     5, Judge::Dip },
+        { "OPZ",     "OPZ",  0, setupOpz,        kOpmTarget,        kOpmOthers,     5, Judge::Dip },
         { "OPLL",    "OPLL", 0, setupOpll,       kOpllTarget,       kOpllOthers,    5, Judge::Dip },
         { "OPLL BD", "OPLL", 0, setupOpllRhythm, kOpllRhythmTarget, kOpllOthers,    5, Judge::Hit },
         { "OPL4 AWM","OPL4", 2, setupOpl4Awm,    kOpl4AwmTarget,    kOpl4AwmOthers, 5, Judge::Dip },

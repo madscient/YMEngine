@@ -2,6 +2,80 @@
 
 開発経緯の記録。現在の仕様は `README.md` と `README_ymfm.md` を参照。
 
+## ymfm を我々のフォーク ymfm-fix に替える
+
+`extern/ymfm` を aaronsgiles/ymfm の `81aec25` から、我々のフォーク
+https://github.com/madscient/ymfm-fix の `main`（`e994e1e`）に替えた（利用者の決定、
+2026-12-14）。`e994e1e` は上流の `7c14828` に、まだ取り込まれていない我々の直し
+（上流の PR #90〜#95）と YMF289B の直しを足したもの。
+
+前提：上流が直しを取り込むまでに時間がかかる間の措置。上流がすぐ取り込むようになれば、
+上流に戻すことを考える。戻すには、下の `adpcm_b_rom_ram()` を上流が持っていることが要る。
+
+### 変更
+
+- `.gitmodules` の URL を替えた。パスは `extern/ymfm` のまま。取得済みのクローンでは
+  `git submodule sync` が要る（README に書いた）
+- ADPCM-B の ROM/RAM 選択ビットを、ymfm-fix の `adpcm_b_rom_ram()` で見るようにした
+  （`MemoryYmfmInterface::bindAdpcmBRomRam()`）。このために挟んでいた `detail::Y8950Mem` と
+  `detail::Ym2608Split::adpcmBRegs()` は消した。上流の PR #95 の反応で名前や形が変わりうる
+  ので、呼ぶ所を 1 か所に閉じた
+- `part_gain_test` の OPZ を、08h のキーオンと新しい出力の割り当てに直した
+- `keyoff_retrigger_test` に OPZ を足した。ymfm が 08h でキーオンするようになり、
+  `keyBitMask()` の OPZ の扱い（08h）が合うようになったため
+- README の出力の表で、OPZ を OPM・OPN2 と同じ行に移した。「その他」の行に残っていたのは
+  OPZ だけで、`data[0]` を両方に出すという説明は今の実装と合っていなかった
+
+### 呼び出し側から見える挙動の変化
+
+C API とビルドの手順は変わらない。チップの振る舞いが実チップに近づく。
+
+- OPZ：
+  - キーオンが 20h〜 の bit6 から 08h に変わった。**20h の bit6 だけでキーオンする
+    呼び出し側は鳴らなくなる**。両方に書いていれば鳴る
+  - 出力は 20h〜 の bit7 で片側を選ぶ。30h〜 の bit0 だけでは両側に出ない（0Ah の bit2 と
+    15h の bit0 も要る）。0Ah の bit2 が 0 なら、30h〜 の bit1-0 は音程をずらす
+  - FINE が足し算になり、固定周波数のモードが頼んだ周波数で鳴る
+  - アタックの速さが 63 でなければ、打ち直しで一度 60dB まで落ちてから立ち上がる
+- OPLL 系：EG が 7 ビット（0.375dB 刻み）になり、DP と固定のリリースに KSR が掛かり、
+  モジュレータはキーオフで減衰しない
+- OPN・OPNA・OPNB・OPNBB・OPN2：鳴っている途中の SSG-EG のモードの書き換えに、反転がすぐ
+  従う。保持のモード 3・5 は、減衰が止まったレベルで保持する
+- OPNA・OPNB・OPNBB・Y8950：ADPCM-B の読み出しの時点と終端の扱いが変わった。終わりの
+  3 サンプルは鳴らず、止まった後の出力は最後の値を保つ
+- Y8950：08h の bit1 が 64Kbit DRAM の指定になった（前は 8bit DRAM として刻みが 32 バイト）
+
+確度：OPZ のキーオン・出力の選び方・音程のずれ・固定周波数と、Y8950 の番地は**確認済み**
+（ymfm のチップを直接動かし、`81aec25` と `e994e1e` で鳴った出力・周波数・読んだ番地を
+比べた）。ほかは ymfm-fix の README と、ymfm-fix のセッションからの知らせによる。
+
+### 見送った案
+
+- `adpcm_b_rom_ram()` を使わず、`detail::Y8950Mem` と `adpcmBRegs()` を残す。上流の ymfm でも
+  組める利点がある。見送った理由：`adpcm_b_rom_ram()` は ymfm-fix がこの用途のために足した
+  もので、保護されたメンバーを覗く派生が要らなくなる。戻すのは派生 2 か所と結び付けの
+  数行で済む
+- パスを `extern/ymfm-fix` に変える。見送った理由：`YMFM_DIR` の既定値、文書の
+  ビルドの手順、FMEngineTest の `dev/hwtest/opzref/` がこのパスを見ている
+
+### 確認
+
+- **確認済み**（Windows MSVC と、Linux g++ 11.3。どちらも 6 本とも全件）：
+  `keyoff_retrigger_test`（24 件）、`opn_split_test`（33 件）、`part_gain_test`（83 件）、
+  `chip_clock_test`（33 件）、`memory_map_test`（105 件）、`c_api_test`（76 件。組み直した
+  DLL と共有ライブラリで）。`c_api_test` 以外は `NDEBUG` なしで組んだので、ymfm の `assert` も
+  外れていない
+- 直す前のコードで ymfm だけを替えると、落ちるのは `part_gain_test` の OPZ の 2 件だけだった
+  （鳴らなくなる）。`opn_split_test` は出力まで同じで、`detail::*Split` が直接呼ぶ関数に
+  ずれは無い
+- 判別力：写しを 1 か所ずつ壊して、狙ったテストが落ちることを見た。`keyBitMask()` から OPZ を
+  外すと `keyoff_retrigger_test` の OPZ の 3 件、ROM/RAM の判定を逆にすると
+  `memory_map_test` の 19 件、OPZ の出力を `data[0]` だけにすると `part_gain_test` の OPZ の
+  2 件が落ちる
+- **確認済み**：ymfm を `81aec25` に戻すと、`adpcm_b_rom_ram()` が無いのでビルドが通らない
+- **未検証**：アプリケーションから鳴らすこと。FITOM_X の OPZ のドライバは、08h と 20h の
+  bit6 の両方に書くので鳴り続ける見込み（読解）
+
 ## OPZ の ymfm の出力を 2 本とも使う
 
 ymfm の `ym2414` は出力を 2 本（`data[0]`・`data[1]`）作るが、YMEngine は `data[0]` だけを

@@ -4,7 +4,7 @@
 //
 //   resampler : 呼び出しを細かく分けても、ソースを読み捨てず連続した列として
 //               補間すること
-//   equiv     : 派生クラスで FM と SSG を別々に clock した値が、上流の
+//   equiv     : 派生クラスで FM と SSG を別々に clock した値が、ymfm の
 //               generate() (OPN_FIDELITY_MAX) の値と全サンプルで一致すること。
 //               prescale の切り替えを含む。書き込みを1つ抜くと不一致になる
 //               ことも確かめ、比較が FM と SSG の両方に効いていることを示す
@@ -243,7 +243,7 @@ static void testEngine() {
         check(eng.nativeRate(opna) == 166400, msg);
     }
 
-    // 既定の SSG 音量: OPNA は3チャンネル和 × 2/3、OPN はそのまま (上流の generate() と同じ)
+    // 既定の SSG 音量: OPNA は3チャンネル和 × 2/3、OPN はそのまま (ymfm の generate() と同じ)
     {
         FmEngine eng(kRate);
         const uint32_t id = eng.addChip(ChipType::OPNA, testClock(ChipType::OPNA));

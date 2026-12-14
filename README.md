@@ -3,6 +3,8 @@
 **ymfm** をコアとした FM 音源エンジン DLL。  
 **FmEngineApi** インターフェースに準拠した ymfm のラッパー実装です。
 
+コアには、ymfm に実チップとの違いの修正を足したフォーク **[ymfm-fix](https://github.com/madscient/ymfm-fix)** を使います。ymfm との違いは、ymfm-fix の README の冒頭にあります。
+
 ymfm が対応する16種のチップをサポートし、チップ名文字列 (`"OPNA"`, `"OPL2"` 等) とクロックを指定してインスタンスを作成できます。DLL はオーディオ出力機能を持ちません。アプリケーションのオーディオコールバックから `FmEngine_Generate()` を呼び出すことで波形データを取得します。
 
 SSG/PSG や PCM 音源など ymfm がカバーしないチップはスコープ外です。それらを組み合わせる場合はアプリケーション側の責任で別途統合してください。
@@ -15,7 +17,7 @@ FmEngineApi の仕様書とテストツールは **[FMEngineTest](https://github
 YMEngine/
 ├── CMakeLists.txt
 ├── extern/
-│   └── ymfm/              ← git submodule (aaronsgiles/ymfm)
+│   └── ymfm/              ← git submodule (madscient/ymfm-fix)
 ├── src/
 │   ├── FmChip.h           ymfm ラッパー・LinearResampler・ChipEntry テーブル
 │   ├── FmEngine.h         複数チップ管理・SPSC キュー・ゲイン
@@ -35,6 +37,14 @@ YMEngine/
 ```bash
 git clone https://github.com/madscient/YMEngine
 cd YMEngine
+git submodule update --init --recursive
+```
+
+取得済みのクローンを更新するときは、サブモジュールの URL も合わせます。
+
+```bash
+git pull
+git submodule sync --recursive
 git submodule update --init --recursive
 ```
 
@@ -99,14 +109,13 @@ FmEngine_AddChip(engine, "OPNA", 7987200, &opna_id);
 
 | チップ | L 出力 | R 出力 |
 |---|---|---|
-| OPM, OPN2 | FM-L | FM-R |
+| OPM, OPN2, OPZ | FM-L | FM-R |
 | OPL3 | A + C | B + D |
 | OPL4 | DO2-L + DO0-L + DO1-L | DO2-R + DO0-R + DO1-R |
 | OPNA, OPNB, OPNBB | FM-L + SSG | FM-R + SSG |
 | OPN | FM + SSG (モノラル) | 同左 |
 | OPLL系 (VRC7 を含む) | メロディ + リズム | 同左 |
 | OPL/OPL2/Y8950 | FM (リズムを含む) + ADPCM (Y8950 のみ)。モノラル | 同左 |
-| その他 | data[0] | 同左 |
 
 各出力には部位ごとのゲインが掛かります (「部位ごとのゲイン」を参照)。OPL3 の C/D と OPL4 の DO0/DO1 は、ゲインの既定値が 0 なので、既定では混ざりません。
 
@@ -242,6 +251,8 @@ FmEngine_SetMemoryEx(engine, y8950_id, "ADPCM_B_ROMMODE", 0, rom, rom_size, FM_A
 ## チップ固有のレジスタの扱い
 
 - **OPL2**: 波形選択 (`0xE0`〜) は、`0x01` の bit5 (WSE) を立てたときだけ有効です。立てていなければ全オペレータが正弦波になります。OPL3/OPL4 では常に有効です。
+- **OPZ**: キーオンとキーオフは OPM と同じく `0x08` に書きます。`0x20`〜 の bit6 ではキーオンしません。出力先は `0x20`〜 の bit7 で選びます (0 なら L、1 なら R)。L と R の両方に出すには、`0x0A` の bit2 と `0x30`〜 の bit0 を両方 1 にします。`0x30`〜 の bit1-0 は、`0x15` の bit0 を 1 にしてから書いたときだけ反映されます。`0x0A` の bit2 が 0 の間は、`0x30`〜 の bit1-0 が音程をずらします。
+- **Y8950**: `0x08` の bit1 は ADPCM-B の DRAM の種類で、1 なら 64Kbit、0 なら 256Kbit です。64Kbit のときは、開始・終了アドレスの bit3 と bit12 を無視し、その 2 ビットを除いて詰めた番地で `ADPCM_B` にアクセスします。
 - **OPN 系**: F-Number/Block は、上位 (`0xA4`〜) を書くとラッチされ、下位 (`0xA0`〜) を書いた時点でラッチ中の上位と一緒に反映されます。ラッチは直前の上位の値を保持し続けるため、下位だけを書き換えることもできます。OPNA などの2バンクのチップでは、ラッチは両バンクで共有です。上位と下位は同じチャンネルに続けて書いてください。
 
 ## fnum / key_code 計算メモ
@@ -293,5 +304,5 @@ C4〜C5 の代表的な KC 値 (クロック 3.579545 MHz, KF=0):
 
 ## ライセンス
 
-- **ymfm**: BSD 3-Clause (Aaron Giles)
+- **ymfm** (ymfm-fix を含む): BSD 3-Clause (Aaron Giles)
 - **このエンジンコード**: MIT
